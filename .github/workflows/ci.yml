@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [master, "lighter-rust-sdk"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: clippy
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Serial on purpose: the WS tests are timing-sensitive and were observed to
+      # time out when run alongside a full parallel compile/test load. There is
+      # nothing to gain from parallelism here — the suite is dominated by a
+      # handful of long WS tests, and a flaky red CI teaches people to ignore it.
+      - name: cargo test
+        run: cargo test --workspace --all-targets -j 1
+
+  doc:
+    name: rustdoc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Builds docs and runs doctests; catches broken intra-doc links and
+      # doc examples that don't compile.
+      - name: cargo doc
+        run: cargo doc --workspace --no-deps
+      - name: cargo test --doc
+        run: cargo test --workspace --doc

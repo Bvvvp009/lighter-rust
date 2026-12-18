@@ -19,7 +19,16 @@ Welcome to the Lighter Rust SDK documentation. This section covers the public cr
 - **[Signer](./signer.md)** - Cryptographic signer for transaction signing and key management
 - **[Crypto](./crypto.md)** - Low-level cryptographic primitives (Schnorr signatures, field arithmetic)
 - **[Poseidon Hash](./poseidon-hash.md)** - Poseidon2 hash function implementation
-- **[Crypto Internal Audit Report](./crypto-internal-audit-report.md)** - Formal internal audit report for `goldilocks-crypto` and `poseidon-hash`
+- **[Transaction Types Reference](./tx-types.md)** - Every L2 tx type: code, struct, fields, validation, L1-sig requirements
+- **[Per-Tx Attributes](./tx-attributes.md)** - `L2TxAttributes`: integrator fees, skip-nonce, self-trade modes
+- **[Crypto Hardening Status](./crypto-hardening.md)** - Honest hardening posture for `goldilocks-crypto` and `poseidon-hash`
+- **[Crypto Audit Readiness](./crypto-audit-readiness.md)** - External audit scope and checklist
+
+## Protocol Reference
+
+- **[WebSocket Channels](./WS_CHANNELS.md)** - Every channel, its auth requirement, the payload type, and the grammar quirks (slash subscribe / colon echo)
+- **[REST Endpoint Surface](./REST_ENDPOINTS.md)** - Every REST endpoint we call, its auth shape, and the places the live venue disagrees with the official client
+- **[MM Invariants](./MM_INVARIANTS.md)** - Operator card: nonce semantics, submission safety, measured venue behaviour
 
 ## Architecture & Examples
 

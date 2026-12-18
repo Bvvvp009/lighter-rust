@@ -2,7 +2,8 @@
 
 This note captures the current audit-prep status for `goldilocks-crypto` and `poseidon-hash`.
 
-For the current internal findings, fixes, and go/no-go position, see `docs/crypto-internal-audit-report.md`.
+For the current hardening status (what is in place, what an external auditor should still
+review, and the sign-off position), see [`docs/crypto-hardening.md`](./crypto-hardening.md).
 
 ## Scope
 

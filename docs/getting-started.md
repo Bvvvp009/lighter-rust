@@ -10,7 +10,7 @@ Add the following to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lighter-sdk = { path = "../lighter-rust/lighter-sdk" }
+lighter-rust-sdk = "0.2"          # package name; the library is `lighter_sdk`
 tokio = { version = "1", features = ["full"] }
 dotenv = "0.15"
 serde_json = "1.0"
@@ -21,7 +21,7 @@ Or if using from a published crate:
 
 ```toml
 [dependencies]
-lighter-sdk = "0.1"
+lighter-rust-sdk = "0.2"
 tokio = { version = "1", features = ["full"] }
 dotenv = "0.15"
 serde_json = "1.0"

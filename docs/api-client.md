@@ -15,8 +15,8 @@ This library provides:
 
 ```toml
 [dependencies]
-api-client = { path = "../api-client" }
-signer = { path = "../signer" }
+lighter-api-client = "0.2"       # package name; the library is `api_client`
+lighter-signer = "0.2"           # package name; the library is `signer`
 tokio = { version = "1.0", features = ["full"] }
 ```
 

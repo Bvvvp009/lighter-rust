@@ -14,10 +14,12 @@ This library provides:
 
 ```toml
 [dependencies]
-signer = { path = "../signer" }
-crypto = { path = "../crypto" }
-poseidon-hash = { path = "../poseidon-hash" }
+lighter-signer = "0.2"              # package name; the library is `signer`
+lighter-goldilocks-crypto = "0.1"   # library: goldilocks_crypto
+poseidon-hash = "0.1"               # library: poseidon_hash
 ```
+
+Both lower crates are pulled in transitively; list them only if you call them directly.
 
 ## Basic Usage
 
@@ -176,27 +178,18 @@ let response = client.create_order(order).await?;
 
 When signing custom messages, convert them to Fp5Element format:
 
-```rust
-use signer::KeyManager;
-use poseidon_hash::{Fp5Element, GoldilocksField};
+A message is signed as exactly 40 bytes (one `Fp5Element`); longer input must be
+hashed down first, it cannot be fed in chunks.
 
-fn sign_string_message(key_manager: &KeyManager, message: &str) -> Result<Vec<u8>, SignerError> {
-    // Convert string to bytes
-    let message_bytes = message.as_bytes();
-    
-    // Pad or chunk to 40-byte multiples
-    let mut chunks = Vec::new();
-    for chunk in message_bytes.chunks(40) {
-        let mut padded = vec![0u8; 40];
-        padded[..chunk.len()].copy_from_slice(chunk);
-        chunks.push(Fp5Element::from_bytes_le(&padded));
-    }
-    
-    // Hash the chunks to get single Fp5Element
-    let message_hash = poseidon_hash::poseidon2_hash(&chunks);
-    
-    // Sign
-    key_manager.sign(&message_hash)
+```rust
+use signer::{KeyManager, Signature};
+
+fn sign_short_message(key_manager: &KeyManager, message: &str) -> Signature {
+    let bytes = message.as_bytes();
+    assert!(bytes.len() <= 40, "hash longer input down to 40 bytes first");
+    let mut padded = [0u8; 40];
+    padded[..bytes.len()].copy_from_slice(bytes);
+    key_manager.sign(&padded).expect("40-byte signing cannot fail")
 }
 ```
 

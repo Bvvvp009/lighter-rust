@@ -34,6 +34,8 @@ desktop.ini
 
 # Debug and test artifacts
 *.out
+*.log
+.tmp_*
 *.trace
 trace_output.txt
 
@@ -70,3 +72,16 @@ __pycache__/
 .coverage
 venv/
 ENV/
+# Vendored upstream reference clones (not part of this package)
+lighter-go/
+lighter-python/
+
+# Agent scratch notes
+.pi/
+
+# external-SDK benchmark harnesses (vendored during measurement, not shipped)
+bench-external/
+
+# Generated ECDSA key material from register_ecdsa_key.rs
+.ecdsa-key.local
+.ecdsa-key.*

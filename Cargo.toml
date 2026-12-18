@@ -19,3 +19,14 @@ dotenv = "0.15"
 rand = "0.8"
 log = "0.4"
 env_logger = "0.11"
+# Shared across crates; pinned once here.
+base64 = "0.21"
+# secp256k1 (ECDSA API keys) + keccak256 for EIP-191. Pinned once here.
+k256 = { version = "0.13", features = ["ecdsa"] }
+sha3 = "0.10"
+tokio-tungstenite = { version = "0.21", features = ["native-tls"] }
+futures = "0.3"
+urlencoding = "2"
+num-bigint = "0.4"
+subtle = "2"
+zeroize = { version = "1", features = ["derive"] }

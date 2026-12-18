@@ -1,6 +1,6 @@
 [package]
 name = "poseidon-hash"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 authors = ["bvvvp009"]
 license = "MIT OR Apache-2.0"
@@ -9,15 +9,22 @@ repository = "https://github.com/bvvvp009/lighter-rust"
 homepage = "https://github.com/bvvvp009/lighter-rust"
 documentation = "https://docs.rs/poseidon-hash"
 keywords = ["poseidon", "poseidon2", "goldilocks", "hash", "cryptography"]
-categories = ["cryptography", "algorithms", "no-std"]
+categories = ["cryptography", "algorithms"]
 readme = "README.md"
+rust-version = "1.87"
+exclude = ["fuzz"]
+
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 # Optional serde support for serialization
-serde = { version = "1.0", features = ["derive"], optional = true }
+serde = { workspace = true, optional = true }
 # Memory zeroing for sensitive field elements
-zeroize = { version = "1", features = ["derive"] }
-hex = "0.4"
+zeroize = { workspace = true }
+hex = { workspace = true }
 
 [features]
 default = []

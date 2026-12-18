@@ -1,9 +1,12 @@
-//! Create an authentication token
+//! Create an authentication token — signer-crate level.
+//!
+//! Named `_signer` because `api-client` also ships a `create_auth_token` example and cargo warns
+//! when two targets share an output filename.
 //!
 //! This example creates an authentication token for API access.
 //!
 //! Usage:
-//!   cargo run --example create_auth_token
+//!   cargo run -p signer --example create_auth_token_signer
 //!
 //! Environment variables (optional):
 //!   API_PRIVATE_KEY - Your API private key (hex, with or without 0x prefix)

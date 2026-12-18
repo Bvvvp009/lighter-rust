@@ -1,3 +1,4 @@
+use api_client::tx::constants::CHAIN_ID_MAINNET;
 use api_client::LighterClient;
 use std::env;
 
@@ -21,7 +22,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  API Key Index: {}", api_key_index);
     println!();
 
-    let client = LighterClient::new(base_url.clone(), &api_key, account_index, api_key_index)?;
+    let chain_id = std::env::var("LIGHTER_CHAIN_ID")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(CHAIN_ID_MAINNET);
+    let client = LighterClient::new(
+        base_url.clone(),
+        &api_key,
+        account_index,
+        api_key_index,
+        chain_id,
+    )?;
 
     println!("Checking API key on server...");
     println!("  Account: {}", account_index);

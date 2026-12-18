@@ -1,354 +1,224 @@
-# Lighter Exchange Rust SDK
+# lighter-api-client
 
-Production-ready async Rust client for Lighter Exchange with integrated signing, WebSocket support, and optimized HTTP/2.0 connection pooling.
+[![Crates.io](https://img.shields.io/crates/v/lighter-api-client.svg)](https://crates.io/crates/lighter-api-client)
+[![docs.rs](https://docs.rs/lighter-api-client/badge.svg)](https://docs.rs/lighter-api-client)
+[![License: MIT / Apache-2.0](https://img.shields.io/crates/lighter-api-client.svg)](LICENSE-MIT)
 
-## Features
+Async Rust client for the Lighter exchange: REST (90 paths, at parity with the official Python client
+`lighter-sdk` 1.3.1), WebSocket market data and order submission, typed transaction structs, nonce
+allocation, and the `Session` entry point for automated trading.
 
-- **Three Client Types**: Choose based on your needs
-  - `LighterClient`: REST API + signing (primary client)
-  - `SignerClient`: Standalone signer for auth tokens and message signing
-  - `CombinedClient`: REST + WebSocket bundled together
-  - `WebSocketClient`: Standalone real-time market data stream
+The package is `lighter-api-client` and the library is `api_client`:
 
-- **Performance**: HTTP/2.0 multiplexing, 1000 per-host connection pool, 30s idle timeout
-- **Crypto**: Native Rust implementation (Schnorr signatures, Poseidon2 hashing - no external binaries)
-- **Nonce Management**: Optimistic caching (fetch once, increment locally)
-- **Type Safety**: Strong typing with serde serialization, compile-time error detection
-- **Async-First**: Built on Tokio, 100% async/await
+```rust
+use api_client::LighterClient;
+```
 
-## Installation
+> ### ⚠️ NOT SECURITY AUDITED
+> The signing stack this crate drives is internally hardened and test-verified but has **not** been
+> independently audited. Use at your own risk. See
+> [`docs/crypto-hardening.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/crypto-hardening.md).
 
-Add to `Cargo.toml`:
+---
+
+## Install
 
 ```toml
 [dependencies]
-api-client = { path = "../api-client" }
-tokio = { version = "1", features = ["full"] }
-dotenv = "0.15"
+lighter-api-client = "0.2"   # library name: api_client
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
-## Quick Start
+Or take the umbrella crate, which re-exports this one:
 
-### 1. Read Market Data
+```toml
+lighter-rust-sdk = "0.2"     # library name: lighter_sdk
+```
 
-```rust
+---
+
+## Clients
+
+| Type | Role |
+|---|---|
+| `LighterClient` | REST + signing. Owns a `NonceAllocator`; the primary client |
+| `SignerClient` | Signing only — auth tokens, offline tx signing. No HTTP |
+| `CombinedClient` | REST + WebSocket market-data client bundled |
+| `WebSocketClient` | Market-data stream, with `connect_resilient` |
+| `WsOrderClient` | Order submission over a socket (single and batch frames) |
+| `WsTradeClient` | `WsOrderClient` + nonce allocation + signing |
+| `Session` | Warm connect, one nonce stream, tri-state submit outcomes — **start here for a bot** |
+
+---
+
+## Quickstart
+
+```rust,no_run
+use api_client::tx::constants::CHAIN_ID_MAINNET;
 use api_client::LighterClient;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let client = LighterClient::new(
         "https://mainnet.zklighter.elliot.ai".to_string(),
-        "0x...", // 80-char hex private key
-        361816,  // account index
-        0,       // api key index
+        "<API_PRIVATE_KEY_HEX>",
+        361816,             // account index
+        4,                  // api key index
+        CHAIN_ID_MAINNET,   // 304; CHAIN_ID_TESTNET for 300
     )?;
 
-    // Fetch account info
+    // Once, at startup: moves the Schnorr table build and the TCP/TLS handshake
+    // off the first order.
+    client.warmup().await?;
+
+    let status = client.get_status().await?;
+    println!("network_id={:?}", status.network_id);
+
     let account = client.get_my_account().await?;
-    println!("Account: {:?}", account);
-
-    // Fetch nonce for transaction
-    let nonce = client.get_nonce().await?;
-    println!("Next nonce: {}", nonce);
-
-    // Get order book
-    let order_book = client.get_order_book(0).await?;
-    println!("Best bid: {:?}", order_book["bids"].get(0));
+    println!("account_index={}", account.account_index);
 
     Ok(())
 }
 ```
 
-### 2. Create an Order
+`LighterClient::for_network(Network::Testnet, key, account_index, api_key_index)` takes the host
+*and* the chain id from one enum, so they cannot be paired wrongly.
 
-```rust
-use api_client::{LighterClient, CreateOrderRequest};
+### Submit a transaction
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = LighterClient::new(
-        "https://mainnet.zklighter.elliot.ai".to_string(),
-        "0x...",
-        361816,
-        0,
-    )?;
+Transactions are typed structs. `send_tx` validates, allocates a nonce, signs and sends:
 
-    let order = CreateOrderRequest {
-        account_index: 361816,
-        order_book_index: 0,     // ETH market
-        client_order_index: 12345,
-        base_amount: 1000,       // 0.001 ETH
-        price: 203900,           // $2039.00
-        is_ask: false,           // Buy order
-        order_type: 0,           // Limit
-        time_in_force: 1,        // Good Till Time
-        reduce_only: false,
-        trigger_price: 0,
-    };
+```rust,no_run
+use api_client::tx::constants::{
+    CHAIN_ID_MAINNET, ORDER_TYPE_LIMIT, TIME_IN_FORCE_GOOD_TILL_TIME,
+};
+use api_client::tx::CreateOrderTx;
+use api_client::LighterClient;
 
-    let response = client.create_order(order).await?;
-    println!("Order created: {:?}", response);
+# async fn run(client: LighterClient) -> std::result::Result<(), Box<dyn std::error::Error>> {
+let mut order = CreateOrderTx::new(
+    0,                        // market index
+    1234,                     // client order index
+    10,                       // base amount, in the market's size units
+    20_000,                   // price, in ticks
+    false,                    // is_ask: false = buy
+    ORDER_TYPE_LIMIT,
+    TIME_IN_FORCE_GOOD_TILL_TIME,
+    false,                    // reduce_only
+    0,                        // trigger price (limit orders must not set one)
+    1_800_000_010_000,        // order expiry: unix ms, 5 min to 30 days out
+);
 
-    Ok(())
-}
+let resp = client.send_tx(&mut order).await?;
+# Ok(()) }
 ```
 
-### 3. Use WebSocket for Real-Time Data
+- **Leave `nonce` unset.** The client's `NonceAllocator` seeds once and increments locally, so
+  concurrent sends get distinct nonces. Never fetch `/nextNonce` yourself.
+- **`order_expiry` is unix milliseconds**, 5 minutes to 30 days from now. A limit order with expiry
+  0 is refused locally; 0 is only for IOC and market orders.
+- **One client (or one allocator) per `(account_index, api_key_index)`.** Two independent clients on
+  the same key produce `21104 invalid nonce`; share one with
+  `LighterClient::shared_nonce_allocator()` / `with_nonce_allocator()`.
+- If a send fails with a nonce error, the client resyncs and retries once. If another process uses the
+  same key, call `client.nonce_allocator().invalidate()`.
 
-```rust
-use api_client::CombinedClient;
+### Submit over WebSocket
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = CombinedClient::new(
-        "https://mainnet.zklighter.elliot.ai".to_string(),
-        "0x...",
-        361816,
-        0,
-    )?;
+```rust,no_run
+use std::sync::Arc;
+use api_client::{NonceAllocator, SignerClient, WsOrderClient, WsTradeClient};
 
-    // REST client
-    let account = client.rest().get_my_account().await?;
-    println!("Account: {:?}", account);
+# async fn run(key_hex: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
+let signer = SignerClient::new(key_hex, 361816, 4, 304)?;
+let ws = WsOrderClient::connect("wss://mainnet.zklighter.elliot.ai/stream").await?;
+let trader = WsTradeClient::new(signer, ws, Arc::new(NonceAllocator::new()));
 
-    // WebSocket client for streaming
-    let ws = client.ws();
-    let mut rx = ws.connect().await?;
-    ws.subscribe_order_book(0).await?;
+// one order, inline signing
+// trader.send(&mut order).await?;
+// N orders, one frame (max 50):
+// trader.send_batch(&mut [tx_a, tx_b]).await?;
+# Ok(()) }
+```
 
-    while let Some(msg) = rx.recv().await {
-        match msg {
-            api_client::websocket::WsMessage::Connected(data) => {
-                println!("Connected: {:?}", data.session_id);
-            }
-            api_client::websocket::WsMessage::OrderBook(data) => {
-                println!("Order book update: market {}", data.market_id);
-            }
-            api_client::websocket::WsMessage::Account(data) => {
-                println!("Account update: {}", data.account_id);
-            }
-            api_client::websocket::WsMessage::AccountAssets(data) => {
-                println!("Account assets update: {}", data.account_id);
-            }
-            api_client::websocket::WsMessage::Ping => {
-                println!("Ping received");
-            }
-            api_client::websocket::WsMessage::Error(err) => {
-                eprintln!("WebSocket error: {}", err);
-            }
-            api_client::websocket::WsMessage::Unknown(raw) => {
-                println!("Unhandled payload: {:?}", raw);
-            }
-            _ => {}
-        }
+Batch frames are **double-encoded** by contract (`tx_types` and `tx_infos` are JSON strings, and the
+elements of `tx_infos` are JSON strings too) and a batch draws **one** reply whose `tx_hash` is an
+array in input order. A rejection arrives as `{"error":{...}}` with no `tx_hash`, and is classified
+before decoding. `may_have_executed()` is true for `Timeout`, `Disconnected` and `UnexpectedReply` —
+**never resubmit those**; reconcile with `get_account_active_orders`. There is deliberately no
+automatic REST fallback.
+
+### Market data
+
+```rust,no_run
+use api_client::{CombinedClient, WsMessage};
+
+# async fn run(client: CombinedClient) -> std::result::Result<(), Box<dyn std::error::Error>> {
+let ws = client.ws();
+let mut rx = ws.connect().await?;
+ws.subscribe_order_book(0).await?;
+
+while let Some(msg) = rx.recv().await {
+    match msg {
+        WsMessage::OrderBook(data) => println!("book update: market {}", data.market_id),
+        WsMessage::Connected(data) => println!("connected: session {}", data.session_id),
+        _ => {}
     }
-
-    Ok(())
 }
+# Ok(()) }
 ```
 
-## API Methods
+`connect_resilient` replays subscriptions, refreshes auth tokens per reconnect, resets its retry
+budget after a healthy connection, and treats 45 s of silence as a dead socket. Call `shutdown()` when
+done — dropping the receiver alone leaves the loop running. Channel list, payloads and grammar quirks:
+[`docs/WS_CHANNELS.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/WS_CHANNELS.md).
 
-### Read-Only (Market Data)
+---
 
-```rust
-// Nonce for next transaction
-let nonce = client.get_nonce().await?;
+## Errors
 
-// Account info
-let account = client.get_my_account().await?;
-let limits = client.get_account_limits(account_index).await?;
-let metadata = client.get_account_metadata(account_index).await?;
+| Variant | Meaning |
+|---|---|
+| `ApiError::Validation(String)` | local; nothing was sent, safe to fix and retry |
+| `ApiError::Api("Lighter error (code N): ...")` | the venue answered and **refused** it |
+| `ApiError::RateLimited` | HTTP 429, carries `Retry-After`; the venue also rate-limits per key (`23000`) |
+| `ApiError::Http(..)` | transport-level failure — never a venue verdict |
+| `ApiError::Signer(..)` | key or signing problem; nothing was sent |
 
-// Orders
-let active = client.get_account_active_orders(account_index, None, Some(10), None).await?;
-let inactive = client.get_account_inactive_orders(account_index, None, Some(10), None).await?;
+A **5xx is never a venue refusal**: a gateway `502`/`504` means the request may have landed, so it
+classifies as ambiguous and no code is derived from the status or the body.
 
-// Market data
-let order_book = client.get_order_book(market_index).await?;
-let trades = client.get_recent_trades(market_index, Some(100)).await?;
-let candles = client.get_candles(market_index, resolution, None, None, Some(100), None).await?;
-let funding = client.get_funding_rates(market_index, Some(100), None).await?;
+---
 
-// History
-let deposits = client.get_deposit_history(account_index, Some(100), None).await?;
-let withdrawals = client.get_withdraw_history(account_index, Some(100), None).await?;
-let transfers = client.get_transfer_history(account_index, Some(100), None).await?;
-let txs = client.get_account_transactions(account_index, Some(100), None).await?;
+## Environment
 
-// Exchange info
-let stats = client.get_exchange_stats().await?;
-let assets = client.get_asset_details(asset_index).await?;
-```
-
-### Write Operations (Signing Required)
-
-```rust
-// Create order
-let response = client.create_order(order_request).await?;
-let tx_hash = response["tx_hash"].as_str();
-
-// Cancel order
-let response = client.cancel_order(market_index, order_index).await?;
-
-// Modify order
-let response = client.modify_order(modify_request).await?;
-
-// Transfer USDC
-let response = client.transfer(to_account, usdc_amount, fee, memo).await?;
-
-// Withdraw
-let response = client.withdraw(usdc_amount).await?;
-
-// Setup API key
-let response = client.setup_api_key().await?;
-
-// Create grouped orders (batch)
-let response = client.create_grouped_orders(grouping_type, orders).await?;
-
-// Update leverage
-let response = client.update_leverage(market_index, leverage_ratio).await?;
-```
-
-## Environment Setup
-
-Create `.env` file in project root:
+Examples read from `.env` or the process environment (see `.env.example`):
 
 ```env
 BASE_URL=https://mainnet.zklighter.elliot.ai
-ACCOUNT_INDEX=361816
-API_KEY_INDEX=0
-API_PRIVATE_KEY=0x...64char hex key...
+ACCOUNT_INDEX=<your_account_index>
+API_KEY_INDEX=<your_api_key_index>
+API_PRIVATE_KEY=<your_private_key_hex>
+ORDER_BOOK_INDEX=0
+# LIGHTER_CHAIN_ID=304
 ```
 
-## Configuration
+Everything that submits a transaction is gated: `RUN_LIVE_ORDERS=true` for order examples,
+`LIVE_SMOKE=yes` for the `*_smoke` family, `LIGHTER_LIVE_CHECKS=1` for the validation matrix. See
+[`examples/README.md`](./examples/README.md) for the per-example gate and mode — 61 registered
+examples, each with one.
 
-### HTTP Client Settings
+---
 
-The SDK uses optimized defaults:
-- **HTTP Version**: HTTP/2.0 with multiplexing
-- **Connection Pool**: 1000 per-host, 30s idle timeout
-- **Timeouts**: 10s connection, 30s total, 60s keep-alive
-- **Serialization**: Standard JSON for all request/response
+## Documentation
 
-### Custom Configuration
-
-```rust
-use api_client::LighterClient;
-
-let client = LighterClient::new(
-    "https://testnet.zklighter.elliot.ai".to_string(),
-    private_key,
-    account_index,
-    api_key_index,
-)?;
-```
-
-## Examples
-
-Run included examples:
-
-```bash
-# Read-only operations
-cargo run --example read_only_get_nonce
-cargo run --example read_only_check_api_key
-
-# Create/cancel orders
-cargo run --example create_limit_order
-cargo run --example cancel_order
-
-# WebSocket streaming
-cargo run --example websocket_stream
-
-# Batch operations
-cargo run --example send_tx_batch
-
-# Spot trading
-cargo run --example spot_buy
-
-# Generate auth token
-cargo run --example create_auth_token
-```
-
-## Signing & Auth
-
-### Auth Token
-
-For operations requiring authentication (like API key setup), use:
-
-```rust
-let token = client.create_auth_token(3600)?;  // 1-hour token
-println!("Auth token: {}", token);
-```
-
-### Message Signing
-
-For advanced use cases:
-
-```rust
-let signer = SignerClient::new(
-    private_key_hex.to_string(),
-    account_index,
-    api_key_index,
-)?;
-
-let message: [u8; 40] = [...];  // Pre-hashed message
-let signature = signer.sign(&message)?;
-println!("Signature: {:x?}", signature);
-```
-
-## Testing
-
-Run the full test suite:
-
-```bash
-# Unit tests
-cargo test --package api-client
-
-# Integration tests (requires .env and mainnet access)
-cargo test --package api-client -- --ignored --nocapture
-
-# With explicit mainnet
-BASE_URL=https://mainnet.zklighter.elliot.ai cargo test --package api-client -- --ignored --nocapture
-```
-
-## Performance
-
-- **Nonce management**: Optimistic caching (1 API call per session)
-- **Connection pooling**: HTTP/2.0 multiplexing for 20-30% latency reduction
-- **Batch operations**: `create_grouped_orders` for multiple orders in one call
-- **Real-time data**: WebSocket streaming for market updates
-
-## Error Handling
-
-All operations return `Result<T>`:
-
-```rust
-match client.create_order(order).await {
-    Ok(response) => println!("Success: {:?}", response),
-    Err(e) => eprintln!("Error: {}", e),
-}
-```
-
-Error types:
-- `ApiError::Signer`: Key management/signing error
-- `ApiError::Http`: Network/HTTP error
-- `ApiError::Json`: Response parsing error
-- `ApiError::Api`: Server-returned error
-
-## Resources
-
-- [API Documentation](https://docs.zklighter.elliot.ai)
-- [Examples Directory](./examples/)
-- [GitHub Repository](https://github.com/bvvvp009/lighter-rust)
+- API methods reference: [`docs/api-methods.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/api-methods.md)
+- Transaction types: [`docs/tx-types.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/tx-types.md)
+- REST surface and measured venue behaviour: [`docs/REST_ENDPOINTS.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/REST_ENDPOINTS.md)
+- Nonce and submission invariants: [`docs/MM_INVARIANTS.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/MM_INVARIANTS.md)
+- Troubleshooting: [`docs/TROUBLESHOOTING.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/TROUBLESHOOTING.md)
+- Repository: <https://github.com/Bvvvp009/lighter-rust>
 
 ## License
 
-Licensed under MIT or Apache 2.0 at your option.
-
-## Support
-
-For issues, questions, or contributions:
-- GitHub Issues: [lighter-rust/issues](https://github.com/bvvvp009/lighter-rust/issues)
-- Discord: [Lighter Discord](https://discord.gg/lighter)
-- Email: support@lighter.exchange
+Licensed under either of Apache License, Version 2.0 or the MIT license at your option.

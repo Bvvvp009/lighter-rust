@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use crate::{CryptoError, Fp5Element, Goldilocks, Result, ScalarField};
 
 // Elliptic curve constants
@@ -69,6 +71,70 @@ const GENERATOR_ECG_FP5_POINT: Point = Point {
     ]),
 };
 
+/// Number of 4-bit limbs in a 320-bit scalar.
+/// Fixed-base table positions: `ceil(319 / 6)`. Six-bit digits, so 54 x 6 = 324 bits covers the
+/// 319-bit scalar order.
+const TABLE_POSITIONS: usize = 54;
+/// Multiples `1..=15` of each positional base.
+/// Digits per position: 6-bit windows select 1..=63, and digit 0 is the neutral element.
+const TABLE_WIDTH: usize = 63;
+/// Bits consumed per table position. Chosen by measurement, not by habit — see `LATENCY.md`.
+const WINDOW_BITS: usize = 6;
+
+/// Precomputed `{1..15} * 16^i * G` for every nibble position `i`.
+///
+/// About 96 KB of affine points, built once per process.
+struct FixedBaseTable {
+    positions: Vec<[AffinePoint; TABLE_WIDTH]>,
+}
+
+impl FixedBaseTable {
+    fn build() -> Self {
+        // bases[i] = 2^(6i) * G
+        let mut bases: Vec<Point> = Vec::with_capacity(TABLE_POSITIONS);
+        let mut current = Point::generator();
+        for _ in 0..TABLE_POSITIONS {
+            bases.push(current);
+            for _ in 0..WINDOW_BITS {
+                current = current.double();
+            }
+        }
+
+        // Every multiple, flattened, so one batched inversion covers all 3 402.
+        let mut flat: Vec<Point> = Vec::with_capacity(TABLE_POSITIONS * TABLE_WIDTH);
+        for base in &bases {
+            let mut multiple = *base;
+            flat.push(multiple);
+            for _ in 1..TABLE_WIDTH {
+                multiple = multiple.add(base);
+                flat.push(multiple);
+            }
+        }
+
+        let affine = Point::batch_to_affine(&flat);
+        let mut positions = Vec::with_capacity(TABLE_POSITIONS);
+        for chunk in affine.chunks(TABLE_WIDTH) {
+            let mut row = [AffinePoint::neutral(); TABLE_WIDTH];
+            row.copy_from_slice(chunk);
+            positions.push(row);
+        }
+        Self { positions }
+    }
+}
+
+fn fixed_base_table() -> &'static FixedBaseTable {
+    static TABLE: OnceLock<FixedBaseTable> = OnceLock::new();
+    TABLE.get_or_init(FixedBaseTable::build)
+}
+
+/// Build the fixed-base table up front.
+///
+/// Worth calling once at startup from a latency-sensitive process: building it
+/// costs roughly a handful of signatures, and otherwise the *first* signature
+/// pays that cost. Idempotent and safe to call from many threads at once.
+pub fn warmup_fixed_base() {
+    let _ = fixed_base_table();
+}
 #[derive(Debug, Clone, Copy)]
 pub struct AffinePoint {
     pub x: Fp5Element,
@@ -166,6 +232,7 @@ impl AffinePoint {
 /// let bytes = encoded.to_bytes_le();
 /// ```
 #[derive(Debug, Clone, Copy)]
+
 pub struct Point {
     /// X coordinate in projective form
     pub x: Fp5Element,
@@ -416,6 +483,50 @@ impl Point {
         result
     }
 
+    /// Multiply the curve generator by `scalar` using a precomputed table.
+    ///
+    /// Mathematically identical to `Point::generator().mul(scalar)`, but it skips
+    /// the two dominant costs of the generic path: the per-call window rebuild
+    /// (14 point operations plus a batched field inversion) and the 320 point
+    /// doublings of the 4-bit ladder.
+    ///
+    /// # How
+    ///
+    /// A 320-bit scalar splits into 54 six-bit digits, so the scalar times the
+    /// generator is `sum(digit_i * 64^i * G)`. The 3 402 values
+    /// `{1..63} * 64^i * G` are precomputed once and stored in affine form, so
+    /// each signature becomes 54 constant-time table lookups and 54 affine
+    /// additions — no doublings, no inversions.
+    ///
+    /// The window width is the one place in the signing path where the choice is
+    /// arithmetic rather than taste. A wider window removes one point addition per
+    /// position but adds an entry to every position's lookup, and a lookup costs
+    /// one constant-time select per entry. Measured on this hardware an
+    /// `add_affine` is 575 ns and a `ct_select_affine` is 2.4 ns, so selects are
+    /// 0.4 % of an addition and the optimum sits much wider than the 4-bit window
+    /// this used to use: 6 bits lands at 39.2 us against 48.9 us for 4 bits, while
+    /// 7 bits turns back up (40.5 us) as the selects start to tell. A *signed*
+    /// window would tie at 7 bits, so it was not worth the extra nonce-dependent
+    /// work.
+    ///
+    /// # Constant time
+    ///
+    /// The lookups go through `lookup_unsigned`, which selects with
+    /// `ct_select_affine` over the whole row rather than indexing it.
+    /// Scalar bits therefore never influence memory access patterns, which is
+    /// what makes this safe for secret nonces. Do not replace the lookup with
+    /// `lookup_var_time` to save cycles — that would leak the nonce.
+    pub fn mul_generator(scalar: &ScalarField) -> Point {
+        let table = fixed_base_table();
+        let digits = scalar.split_to_6bit_limbs();
+        let mut result = Point::neutral();
+        for (index, digit) in digits.iter().enumerate() {
+            let selected = Self::lookup_unsigned(&table.positions[index], *digit);
+            result = result.add_affine(&selected);
+        }
+        result
+    }
+
     /// Precomputes the 4-bit signed window for [`mul`](Point::mul).
     ///
     /// Returns 15 affine points `[P, 2P, 3P, …, 15P]` (indices 0–14).
@@ -517,7 +628,9 @@ impl Point {
 
     fn lookup_unsigned(win: &[AffinePoint], k: u8) -> AffinePoint {
         let mut result = AffinePoint::neutral();
-        for (index, point) in win.iter().enumerate().take(15) {
+        // Iterating the whole slice keeps the access pattern independent of `k`; `k` only ever
+        // reaches a select mask. Never index this by `k`.
+        for (index, point) in win.iter().enumerate() {
             let mask = ct_mask_eq_u32(k as u32, (index as u32) + 1);
             result = ct_select_affine(mask, &result, point);
         }
@@ -916,8 +1029,7 @@ pub fn sign_with_nonce(private_key: &[u8], message: &[u8], nonce_bytes: &[u8]) -
     let message_fp5 = message_to_fp5(message)?;
 
     // Step 1: Compute R = nonce * generator_point
-    let generator = Point::generator();
-    let r_point = generator.mul(&nonce_scalar);
+    let r_point = Point::mul_generator(&nonce_scalar);
     let r_encoded = r_point.encode();
 
     // Step 2: Compute challenge e = H(R || message)
@@ -979,8 +1091,7 @@ pub fn sign_hashed_message(
         .map_err(|_| CryptoError::InvalidMessageLength(hashed_message_fp5.len()))?;
 
     // Step 1: Compute R = nonce * G
-    let generator = Point::generator();
-    let r_point = generator.mul(&nonce_scalar);
+    let r_point = Point::mul_generator(&nonce_scalar);
     let r_encoded = r_point.encode();
 
     // Step 2: Compute challenge e = H(R || m) where m is the already-hashed message
@@ -1111,4 +1222,3 @@ pub fn verify_signature(signature: &[u8], message: &[u8], public_key: &[u8]) -> 
 
     Ok(is_valid)
 }
-

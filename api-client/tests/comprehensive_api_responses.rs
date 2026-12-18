@@ -3,7 +3,7 @@
 /// Run with: cargo test --package api-client --test comprehensive_api_responses -- --ignored --nocapture
 #[cfg(test)]
 mod tests {
-    use api_client::{CreateOrderRequest, LighterClient};
+    use api_client::{tx::CreateOrderTx, LighterClient};
 
     #[derive(Debug)]
     struct ApiResponse {
@@ -25,9 +25,19 @@ mod tests {
             .parse()
             .expect("API_KEY_INDEX must be u8");
         let private_key = std::env::var("API_PRIVATE_KEY").expect("API_PRIVATE_KEY must be set");
+        let chain_id: u32 = std::env::var("LIGHTER_CHAIN_ID")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(api_client::tx::constants::CHAIN_ID_TESTNET);
 
-        let c = LighterClient::new(base_url, &private_key, account_index, api_key_index)
-            .expect("Failed to build LighterClient");
+        let c = LighterClient::new(
+            base_url,
+            &private_key,
+            account_index,
+            api_key_index,
+            chain_id,
+        )
+        .expect("Failed to build LighterClient");
         (c, account_index)
     }
 
@@ -337,18 +347,18 @@ mod tests {
             .unwrap()
             .as_millis() as u64;
 
-        let order = CreateOrderRequest {
-            account_index,
-            order_book_index: 0,
-            client_order_index,
-            base_amount: 100, // Small amount
-            price: 203900,    // Market price ~2039 (within realistic range for ETH-USD)
-            is_ask: false,
-            order_type: 0,
-            time_in_force: 1,
-            reduce_only: false,
-            trigger_price: 0,
-        };
+        let order = CreateOrderTx::new(
+            0, // market index
+            client_order_index as i64,
+            100,    // base amount
+            203900, // price (~2039 USD)
+            false,  // buy
+            api_client::tx::constants::ORDER_TYPE_LIMIT,
+            api_client::tx::constants::TIME_IN_FORCE_GOOD_TILL_TIME,
+            false, // not reduce-only
+            0,     // no trigger
+            0,     // nil order expiry (set by client default)
+        );
 
         match c.create_order(order).await {
             Ok(response) => {

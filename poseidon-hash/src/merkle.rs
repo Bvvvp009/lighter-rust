@@ -153,7 +153,11 @@ impl MerkleTree {
         let mut idx = index;
 
         for layer in &self.layers[..self.layers.len().saturating_sub(1)] {
-            let sibling_idx = if idx.is_multiple_of(2) { idx + 1 } else { idx - 1 };
+            let sibling_idx = if idx.is_multiple_of(2) {
+                idx + 1
+            } else {
+                idx - 1
+            };
             siblings.push(layer.get(sibling_idx).copied().unwrap_or_else(zero_hash));
             idx /= 2;
         }

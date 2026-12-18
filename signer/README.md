@@ -1,216 +1,178 @@
-# Signer Library
+# lighter-signer
 
-High-level signing interface for the Lighter Protocol, providing key management and transaction signing functionality.
+[![Crates.io](https://img.shields.io/crates/v/lighter-signer.svg)](https://crates.io/crates/lighter-signer)
+[![docs.rs](https://docs.rs/lighter-signer/badge.svg)](https://docs.rs/lighter-signer)
+[![License: MIT / Apache-2.0](https://img.shields.io/crates/lighter-signer.svg)](LICENSE-MIT)
 
-## Verification Status
+Key management and transaction signing for the Lighter Protocol: both key schemes the venue accepts,
+auth-token generation, L1 registration signatures, and a parallel signing pool.
 
-**Go Compatibility:** verified
+The package is `lighter-signer` and the library is `signer`:
 
-- Auth token generation: format matches Go exactly (message format verified)
-- Message signing: signature format matches Go (80 bytes: s || e)
-- Key management: public key derivation matches Go
-- Test vectors: comprehensive test suite with Go test vectors integrated
+```rust
+use signer::{KeyKind, KeyManager, Network};
+```
 
-## Overview
+> ### ⚠️ NOT SECURITY AUDITED
+> This library is internally hardened and test-verified (see
+> [`docs/crypto-hardening.md`](https://github.com/Bvvvp009/lighter-rust/blob/lighter-rust-sdk/docs/crypto-hardening.md))
+> but has **not** been independently audited. Use at your own risk.
 
-This library provides a high-level API for:
-- **Key Management**: Create and manage 40-byte private keys
-- **Message Signing**: Sign 40-byte message hashes using Schnorr signatures
-- **Auth Token Generation**: Create authentication tokens for API access
-- **Public Key Derivation**: Derive public keys from private keys
+---
 
-## Installation
-
-Add to your `Cargo.toml`:
+## Install
 
 ```toml
 [dependencies]
-signer = { path = "../signer" }
-goldilocks-crypto = { path = "../crypto" }
-poseidon-hash = { path = "../poseidon-hash" }
-hex = "0.4"
+lighter-signer = "0.2"   # library name: signer
 ```
+
+`lighter-goldilocks-crypto` and `poseidon-hash` are pulled in transitively — add them yourself only
+if you call them directly:
+
+```toml
+lighter-goldilocks-crypto = "0.1"   # library name: goldilocks_crypto
+poseidon-hash = "0.1"               # library name: poseidon_hash
+```
+
+---
+
+## Key schemes
+
+Lighter accepts two API-key schemes. They are **not** interchangeable, and a key of the wrong scheme
+signs locally and is rejected on submit.
+
+| Scheme | Private key | Public key | L2 signature | Auth-token signature |
+|---|---|---|---|---|
+| ECDSA (secp256k1) | 32 bytes | 33 bytes, compressed SEC1 | 64 bytes (`r‖s`, recovery id trimmed) | 64 bytes |
+| Schnorr (ECgFp5) | 40 bytes | 40 bytes | 80 bytes | 80 bytes |
+
+Dispatch is **by key length only**: 32 bytes selects ECDSA, 40 bytes selects Schnorr, anything else
+is `SignerError::UnsupportedPrivateKeyLength` — never a guess.
+
+| Network | L2 chain id | ECDSA accepted |
+|---|---|---|
+| Mainnet | 304 | **not yet** — Schnorr only for now |
+| Testnet | 300 | yes |
+| Robinhood | 466324 | unknown |
+| RobinhoodTestnet | 300 | yes |
+
+`Network::support_for(kind)` answers this in code, and
+`KeyManager::warn_if_unsupported(chain_id)` logs and returns a `SchemeCheck` — advisory only, never
+blocking; treat its `warning()` as a real defect signal.
+
+### Creating keys
+
+```rust
+use signer::{KeyKind, KeyManager, Network};
+
+// Pick the scheme the target network actually accepts: ECDSA where it is live,
+// falling back to Schnorr (with a logged warning) where it is not.
+let key = KeyManager::generate_for_chain(Network::Testnet.chain_id()); // ECDSA on testnet
+assert_eq!(key.kind(), KeyKind::Ecdsa);
+
+// Or state the scheme explicitly.
+let schnorr = KeyManager::generate_with_kind(KeyKind::Schnorr);
+let ecdsa   = KeyManager::generate_ecdsa();
+```
+
+`KeyManager::generate()` is the legacy Schnorr constructor, kept for backwards compatibility — do
+not use it for new keys.
+
+---
 
 ## Usage
 
-### Key Management
+### Load a key
 
 ```rust
 use signer::KeyManager;
-use hex;
 
-// Create from hex string (80 hex chars = 40 bytes)
-let private_key_hex = "<API_PRIVATE_KEY_HEX>";
-let key_manager = KeyManager::from_hex(private_key_hex)?;
+// From hex, with or without a `0x` prefix. 64 hex chars = 32 bytes = ECDSA,
+// 80 hex chars = 40 bytes = Schnorr.
+let key = KeyManager::from_hex("<API_PRIVATE_KEY_HEX>")?;
 
-// Or from bytes
-let private_key_bytes: [u8; 40] = [0u8; 40]; // Your private key
-let key_manager = KeyManager::new(&private_key_bytes)?;
+// From raw bytes (32 or 40).
+let key = KeyManager::new(&private_key_bytes)?;
 
-// Generate a random key pair
-let key_manager = KeyManager::generate();
-
-// Get public key (40 bytes)
-let public_key = key_manager.public_key_bytes();
-println!("Public key: {}", hex::encode(&public_key));
-
-// Get private key bytes
-let private_key = key_manager.private_key_bytes();
+println!("scheme: {:?}", key.kind());
+println!("public key: {}", hex::encode(key.public_key_bytes()));
 ```
 
-### Message Signing
+`public_key_bytes()` returns 33 bytes for ECDSA or 40 for Schnorr; `private_key_bytes()` returns 32
+or 40. Key material is zeroized on drop, and `Debug` redacts.
+
+### Sign a 40-byte transaction hash
+
+Every L2 transaction is first reduced to one 40-byte Poseidon2 hash; that hash is what gets signed.
 
 ```rust
-use signer::KeyManager;
-
-let key_manager = KeyManager::from_hex(private_key_hex)?;
-
-// Sign a 40-byte message
-let message: [u8; 40] = [0u8; 40]; // Your message hash
-let signature = key_manager.sign(&message)?;
-
-// Signature is 80 bytes: 40 bytes s + 40 bytes e
-println!("Signature: {}", hex::encode(&signature));
+let message: [u8; 40] = hash_bytes;
+let signature = key.sign(&message)?;          // 80 bytes (Schnorr) or 64 bytes (ECDSA)
+println!("{} bytes", signature.len());
 ```
 
-### Auth Token Generation
+* Schnorr signs the hash directly.
+* ECDSA signs it through EIP-191 and returns `r‖s` with the recovery id trimmed — an L2 signature is
+  64 bytes, an L1 signature keeps `v` and is 65 bytes.
+
+### Auth tokens
 
 ```rust
-use signer::KeyManager;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-let key_manager = KeyManager::from_hex(private_key_hex)?;
-
-// Create auth token
 let deadline = SystemTime::now()
     .duration_since(UNIX_EPOCH)?
     .as_secs() as i64
-    + 7 * 60 * 60; // 7 hours from now
+    + 600;
 
-let account_index = 271i64;
-let api_key_index = 4u8;
-
-let auth_token = key_manager.create_auth_token(deadline, account_index, api_key_index)?;
 // Format: "deadline:account_index:api_key_index:signature_hex"
-println!("Auth token: {}", auth_token);
+let token = key.create_auth_token(deadline, 361816, 4)?;
 ```
 
-## Features
+The two schemes sign **different things** here, and the crate handles it: Schnorr
+Poseidon2-hashes `"deadline:account_index:api_key_index"` and signs the 40-byte result; ECDSA signs
+the raw string through EIP-191, so the prefix length is the string's own length. The token suffix is
+lowercase hex for both.
 
-- **Thread-Safe**: `KeyManager` is `Send + Sync` for concurrent use
-- **Go-Compatible**: Auth tokens and signatures match Go implementation exactly
-- **Type-Safe**: Compile-time guarantees for key and message lengths
-- **Zero-Copy**: Efficient operations with minimal allocations
+An auth token is a bearer credential equivalent to the API key for its lifetime: never log it, never
+put it in a URL. Send it as an `authorization` header, verbatim, with no `Bearer ` prefix.
 
-## API Reference
-
-### KeyManager
+### Parallel signing
 
 ```rust
-impl KeyManager {
-    /// Create from 40-byte private key
-    pub fn new(private_key_bytes: &[u8]) -> Result<Self>;
-    
-    /// Create from hex string (with or without 0x prefix)
-    pub fn from_hex(hex_str: &str) -> Result<Self>;
-    
-    /// Generate a new random key pair
-    pub fn generate() -> Self;
-    
-    /// Get public key as 40-byte array
-    pub fn public_key_bytes(&self) -> [u8; 40];
-    
-    /// Get private key as 40-byte array
-    pub fn private_key_bytes(&self) -> [u8; 40];
-    
-    /// Sign a 40-byte message
-    pub fn sign(&self, message: &[u8; 40]) -> Result<[u8; 80]>;
-    
-    /// Create auth token
-    pub fn create_auth_token(
-        &self,
-        deadline: i64,
-        account_index: i64,
-        api_key_index: u8,
-    ) -> Result<String>;
-}
+use signer::SigningPool;
+
+let pool = SigningPool::with_default_threads(key);
+let signatures = pool.sign_batch(&hashes)?;   // one signature per hash
+let single = pool.sign(&hash)?;               // never touches a channel
 ```
 
-## Error Handling
+`SigningPool` keeps one thread per **physical** core (`recommended_threads()` reads the SMT ratio
+from CPUID, because `available_parallelism()` reports logical cores and is 2× too high on an SMT
+machine) and signs a slice on the calling thread, so a batch of `n` costs
+`ceil(n / (threads + 1))` signatures of latency.
 
-```rust
-use signer::{KeyManager, SignerError};
+---
 
-match KeyManager::from_hex(invalid_hex) {
-    Ok(km) => println!("Success"),
-    Err(SignerError::HexDecode(e)) => eprintln!("Invalid hex: {}", e),
-    Err(SignerError::Crypto(e)) => eprintln!("Crypto error: {}", e),
-    Err(e) => eprintln!("Error: {}", e),
-}
-```
+## Ordering and parity
+
+* Field order in the tx hash **is** the wire format. Adding, removing or reordering an element
+  produces a valid-looking signature for a different transaction.
+* Auth tokens, key derivation and signature formats are verified against `lighter-go` vectors; the
+  ECDSA vectors are pinned byte-exactly to an upstream commit (`testdata/ecdsa_vectors.json`).
+* Schnorr signatures are non-deterministic (random nonce per signature); ECDSA is deterministic
+  (RFC 6979), so a nonce-length or encoding regression is a real defect.
 
 ## Testing
 
-Run tests with:
-
 ```bash
-cargo test --package signer
+cargo test -p lighter-signer --all-targets
 ```
 
-Test coverage includes:
-- Key management operations
-- Message signing
-- Auth token generation
-- Go compatibility tests
-
-## Go Compatibility
-
-This implementation is verified to match the Go implementation:
-
-- Auth token format: `deadline:account_index:api_key_index:signature` matches Go exactly
-- Signature format: 80 bytes (40 bytes s + 40 bytes e) matches Go
-- Message format: auth token message format matches Go byte-for-byte
-- Public key derivation: matches Go's `SchnorrPkFromSk`
-
-See `tests/auth_token_comparison.rs` for comprehensive comparison tests.
-
-## Performance
-
-- Signing: ~100-200 microseconds per signature
-- Auth token generation: ~150-300 microseconds
-- Public key derivation: ~50-100 microseconds
-
-## Security Considerations
-
-**Important**: This library has not been security audited.
-
-- **Private Keys**: Never expose private keys in logs or error messages
-- **Random Generation**: `KeyManager::generate()` uses cryptographically secure RNG
-- **Nonce Generation**: Signing uses secure random nonces internally
-- **Audit Status**: Requires security review before production use
+`tests/ecdsa_conformance.rs` is a conformance oracle: a failure there means the wire format broke,
+not that the test is flaky.
 
 ## License
 
-Licensed under either of:
-
-- Apache License, Version 2.0
-- MIT license
-
-at your option.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Licensed under either of Apache License, Version 2.0 or MIT license at your option.

@@ -4,7 +4,7 @@
 /// and reject malformed inputs correctly. They are *not* a substitute for a
 /// formal audit, but provide a measurable robustness baseline.
 use goldilocks_crypto::{
-    batch_verify, sign, sign_with_nonce, validate_public_key, verify_signature, Fp5Element,
+    sign, sign_with_nonce, validate_public_key, verify_all, verify_signature, Fp5Element,
     Goldilocks, Point, ScalarField,
 };
 use poseidon_hash::hash_to_quintic_extension;
@@ -357,7 +357,7 @@ fn batch_verify_all_valid() {
     let msgs: Vec<[u8; 40]> = pairs.iter().map(|(_, m, _)| *m).collect();
     let pks: Vec<[u8; 40]> = pairs.iter().map(|(_, _, p)| *p).collect();
 
-    assert!(batch_verify(&sigs, &msgs, &pks).unwrap());
+    assert!(verify_all(&sigs, &msgs, &pks).unwrap());
 }
 
 #[test]
@@ -366,7 +366,7 @@ fn batch_verify_one_bad_sig_fails() {
     let msg = [0u8; 40];
     let mut sig = sign(&sk, &msg).unwrap();
     sig[5] ^= 0xFF; // corrupt one byte
-    assert!(!batch_verify(&[sig], &[msg], &[pk]).unwrap());
+    assert!(!verify_all(&[sig], &[msg], &[pk]).unwrap());
 }
 
 #[test]
@@ -376,7 +376,7 @@ fn batch_verify_mismatched_lengths_error() {
     let sig = sign(&sk, &msg).unwrap();
     let (_, pk2) = random_keypair();
     // 1 sig, 1 msg, 2 public keys — must error
-    assert!(batch_verify(&[sig], &[msg], &[_pk, pk2]).is_err());
+    assert!(verify_all(&[sig], &[msg], &[_pk, pk2]).is_err());
 }
 
 // ─── 6. Public-key validation ────────────────────────────────────────────────

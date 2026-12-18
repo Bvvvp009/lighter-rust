@@ -69,7 +69,7 @@ fn sign_verify_sdk_roundtrip() {
     let msg = [0xABu8; 40];
     let sig = km.sign(&msg).unwrap();
     assert!(
-        verify_signature(&sig, &msg, &pk).unwrap(),
+        verify_signature(sig.as_bytes(), &msg, &pk).unwrap(),
         "SDK-signed message must verify"
     );
 }
@@ -82,7 +82,7 @@ fn sign_verify_various_message_patterns() {
         let msg = canonical_message(pattern);
         let sig = km.sign(&msg).unwrap();
         assert!(
-            verify_signature(&sig, &msg, &pk).unwrap(),
+            verify_signature(sig.as_bytes(), &msg, &pk).unwrap(),
             "failed for pattern 0x{:02x}",
             pattern
         );
@@ -121,7 +121,7 @@ fn sig_from_key_a_does_not_verify_under_key_b() {
     let msg = [0x42u8; 40];
     let sig = km_a.sign(&msg).unwrap();
     assert!(
-        !verify_signature(&sig, &msg, &pk_b).unwrap(),
+        !verify_signature(sig.as_bytes(), &msg, &pk_b).unwrap(),
         "sig from key A must not verify under key B"
     );
 }

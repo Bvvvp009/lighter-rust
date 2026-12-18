@@ -1,28 +1,40 @@
 [package]
-name = "goldilocks-crypto"
-version = "0.1.1"
+name = "lighter-goldilocks-crypto"
+version = "0.1.0"
 edition = "2021"
 authors = ["bvvvp009"]
 license = "MIT OR Apache-2.0"
 description = "Rust implementation of ECgFp5 elliptic curve and Schnorr signatures over the Goldilocks field"
 repository = "https://github.com/bvvvp009/lighter-rust"
 homepage = "https://github.com/bvvvp009/lighter-rust"
-documentation = "https://docs.rs/goldilocks-crypto"
+documentation = "https://docs.rs/lighter-goldilocks-crypto"
 keywords = ["schnorr", "elliptic-curve", "goldilocks", "signature", "cryptography"]
 categories = ["cryptography", "algorithms"]
 readme = "README.md"
+rust-version = "1.87"
+exclude = ["fuzz"]
+
+# The library name stays `goldilocks_crypto` after the package rename, so every `use`
+# statement in this workspace and in downstream code keeps working.
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lib]
+name = "goldilocks_crypto"
 
 [dependencies]
-poseidon-hash = { path = "../poseidon-hash", version = "0.1.0" }
+poseidon-hash = { path = "../poseidon-hash", version = "0.1.5" }
 # Optional serde support for serialization
-serde = { version = "1.0", features = ["derive"], optional = true }
-hex = "0.4"
-thiserror = "1.0"
-rand = "0.8"
-num-bigint = "0.4"
+serde = { workspace = true, optional = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+rand = { workspace = true }
+num-bigint = { workspace = true }
 # Security hardening: memory zeroing and constant-time operations
-zeroize = { version = "1", features = ["derive"] }
-subtle = "2"
+zeroize = { workspace = true }
+subtle = { workspace = true }
 
 [features]
 default = []
@@ -31,7 +43,7 @@ serde = ["dep:serde", "poseidon-hash/serde"]
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
 rand = "0.8"
-poseidon-hash = { path = "../poseidon-hash", version = "0.1.0" }
+poseidon-hash = { path = "../poseidon-hash", version = "0.1.5" }
 zeroize = "1"
 
 [[bench]]

@@ -1,3 +1,4 @@
+use api_client::tx::constants::CHAIN_ID_MAINNET;
 use api_client::{LighterClient, Order};
 use std::env;
 use std::error::Error;
@@ -51,11 +52,21 @@ fn load_env_file() {
     }
 }
 
+/// Largest page size that *both* order endpoints accept.
+///
+/// The two endpoints do not agree on the cap: `/accountActiveOrders?limit=200` succeeds,
+/// while `/accountInactiveOrders?limit=200` is rejected with HTTP 400 because that
+/// endpoint caps the page at 100. The shared limit therefore has to be the smaller of
+/// the two, and oversized `ORDERS_LIMIT` values are clamped down instead of letting the
+/// server fail the whole run.
+const MAX_ORDERS_LIMIT: u32 = 100;
+
 fn parse_limit() -> u32 {
     env::var("ORDERS_LIMIT")
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
-        .unwrap_or(200)
+        .unwrap_or(MAX_ORDERS_LIMIT)
+        .min(MAX_ORDERS_LIMIT)
 }
 
 fn parse_market_filter() -> Option<u32> {
@@ -116,7 +127,12 @@ async fn fetch_all_inactive_orders(
 
     loop {
         let page = client
-            .get_account_inactive_orders(account_index, market_index, Some(limit), cursor.as_deref())
+            .get_account_inactive_orders(
+                account_index,
+                market_index,
+                Some(limit),
+                cursor.as_deref(),
+            )
             .await?;
         cursor = page.cursor.and_then(|value| value.next);
         all_orders.extend(page.items);
@@ -161,11 +177,17 @@ async fn main() -> Result<(), DynError> {
     println!("  Page Limit: {}", limit);
     println!();
 
-    let client = LighterClient::new(base_url, &api_key, account_index, api_key_index)?;
+    let chain_id = std::env::var("LIGHTER_CHAIN_ID")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(CHAIN_ID_MAINNET);
+    let client = LighterClient::new(base_url, &api_key, account_index, api_key_index, chain_id)?;
     client.check_api_key().await?;
 
-    let active_orders = fetch_all_active_orders(&client, account_index, market_index, limit).await?;
-    let inactive_orders = fetch_all_inactive_orders(&client, account_index, market_index, limit).await?;
+    let active_orders =
+        fetch_all_active_orders(&client, account_index, market_index, limit).await?;
+    let inactive_orders =
+        fetch_all_inactive_orders(&client, account_index, market_index, limit).await?;
 
     print_orders("Active orders", &active_orders);
     println!();

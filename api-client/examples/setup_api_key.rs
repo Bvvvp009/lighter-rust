@@ -23,12 +23,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Generate a new API key pair
     println!("🔑 Generating new API key pair...");
-    let new_key_manager = KeyManager::generate();
+    // ECDSA is what Lighter's web/mobile UIs now mint by default;
+    // Schnorr keys are deprecated. Use `generate_schnorr()` only for an
+    // existing mainnet account that still requires it.
+    let new_key_manager = KeyManager::generate_ecdsa();
     let new_private_key = new_key_manager.private_key_bytes();
     let new_public_key = new_key_manager.public_key_bytes();
 
     println!("✅ New API key generated!");
-    println!("  Private Key (hex): {}", hex::encode(new_private_key));
+    println!("  Private Key (hex): {}", hex::encode(&new_private_key));
     println!("  Public Key (hex): {}", hex::encode(new_public_key));
     println!();
 

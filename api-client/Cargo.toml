@@ -1,105 +1,307 @@
 [package]
-name = "api-client"
-version = "0.1.0"
+name = "lighter-api-client"
+version = "0.2.0"
 edition = "2021"
 authors = ["bvvvp009"]
+license = "MIT OR Apache-2.0"
 description = "Typed async REST and WebSocket client for the Lighter exchange"
 repository = "https://github.com/bvvvp009/lighter-rust"
+documentation = "https://docs.rs/lighter-api-client"
 homepage = "https://github.com/bvvvp009/lighter-rust"
 readme = "README.md"
+rust-version = "1.87"
 keywords = ["lighter", "trading", "api-client", "websocket"]
 categories = ["api-bindings"]
+# Disable example auto-discovery so only the curated `[[example]]` set below
+# is built (older pre-0.2 example files in `examples/` are not compiled).
+autoexamples = false
+
+# Library name stays `api_client` after the package rename.
+[lib]
+name = "api_client"
+
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-signer = { path = "../signer" }
-goldilocks-crypto = { path = "../crypto" }
-poseidon-hash = { path = "../poseidon-hash" }
+signer = { path = "../signer", version = "0.2.0", package = "lighter-signer" }
+goldilocks-crypto = { path = "../crypto", version = "0.1.0", package = "lighter-goldilocks-crypto" }
+poseidon-hash = { path = "../poseidon-hash", version = "0.1.5" }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 thiserror = { workspace = true }
 hex = { workspace = true }
-base64 = "0.21"
-dotenv = "0.15"
-rand = "0.8"
-log = "0.4"
-env_logger = "0.11"
-tokio-tungstenite = { version = "0.21", features = ["native-tls"] }
-futures = "0.3"
-urlencoding = "2"
+base64 = { workspace = true }
+dotenv = { workspace = true }
+rand = { workspace = true }
+log = { workspace = true }
+env_logger = { workspace = true }
+tokio-tungstenite = { workspace = true }
+futures = { workspace = true }
+urlencoding = { workspace = true }
+
+# Curated example set (auto-discovery is disabled via `autoexamples = false`
+# in `[package]`, so the older pre-0.2 example files in `examples/` are not
+# compiled). Covers the supported read, sign, send, and streaming flows; see
+# `examples/README.md` for the full guide.
 
 [[example]]
-name = "create_market_order"
-path = "examples/create_market_order.rs"
+name = "quickstart"
+path = "examples/quickstart.rs"
 
 [[example]]
 name = "create_limit_order"
 path = "examples/create_limit_order.rs"
 
 [[example]]
-name = "cancel_order"
-path = "examples/cancel_order.rs"
+name = "register_ecdsa_key"
+path = "examples/register_ecdsa_key.rs"
 
 [[example]]
-name = "cancel_all_orders"
-path = "examples/cancel_all_orders.rs"
+name = "binary_options_mm"
+path = "examples/binary_options_mm.rs"
+
+[[example]]
+name = "binary_options_trade"
+path = "examples/binary_options_trade.rs"
+
+[[example]]
+name = "cancel_order"
+path = "examples/cancel_order.rs"
 
 [[example]]
 name = "create_auth_token"
 path = "examples/create_auth_token.rs"
 
 [[example]]
-name = "setup_api_key"
-path = "examples/setup_api_key.rs"
+name = "sign_offline"
+path = "examples/sign_offline.rs"
+
+[[example]]
+name = "websocket_stream"
+path = "examples/websocket_stream.rs"
+
+[[example]]
+name = "binary_options_ws_stream"
+path = "examples/binary_options_ws_stream.rs"
+
+[[example]]
+name = "read_only_smoke"
+path = "examples/read_only_smoke.rs"
+
+[[example]]
+name = "bench_signer"
+path = "examples/bench_signer.rs"
+
+[[example]]
+name = "bench_pipeline"
+path = "examples/bench_pipeline.rs"
+
+[[example]]
+name = "bench_startup"
+path = "examples/bench_startup.rs"
+
+# Core + Robinhood in one process, each optional. Offline unless
+# DUAL_VENUE_WARMUP=1, so it runs green without credentials.
+[[example]]
+name = "dual_venue"
+path = "examples/dual_venue.rs"
+
+# The signed WebSocket order path, end to end: submit one post-only order, cancel it,
+# verify it is gone. Prints its plan and exits 0 unless LIVE_SMOKE=yes.
+[[example]]
+name = "ws_live_smoke"
+path = "examples/ws_live_smoke.rs"
+
+[[example]]
+name = "auth_check"
+path = "examples/auth_check.rs"
+
+[[example]]
+name = "flatten"
+path = "examples/flatten.rs"
+
+[[example]]
+name = "live_submit_bench"
+path = "examples/live_submit_bench.rs"
+
+[[example]]
+name = "live_nonce_matrix"
+path = "examples/live_nonce_matrix.rs"
+
+[[example]]
+name = "exit_paths_smoke"
+path = "examples/exit_paths_smoke.rs"
+
+[[example]]
+name = "leverage_smoke"
+path = "examples/leverage_smoke.rs"
+
+[[example]]
+name = "position_lifecycle_smoke"
+path = "examples/position_lifecycle_smoke.rs"
+
+[[example]]
+name = "order_churn_smoke"
+path = "examples/order_churn_smoke.rs"
+
+[[example]]
+name = "ws_churn_smoke"
+path = "examples/ws_churn_smoke.rs"
+
+[[example]]
+name = "ws_reconnect_smoke"
+path = "examples/ws_reconnect_smoke.rs"
+
+[[example]]
+name = "account_orders_check"
+path = "examples/account_orders_check.rs"
+
+[[example]]
+name = "batch_atomicity_probe"
+path = "examples/batch_atomicity_probe.rs"
+
+[[example]]
+name = "btc_limit_watch_close"
+path = "examples/btc_limit_watch_close.rs"
+
+[[example]]
+name = "btc_rapid_10_limit_cycle"
+path = "examples/btc_rapid_10_limit_cycle.rs"
+
+[[example]]
+name = "btc_ws_order_position_cycle"
+path = "examples/btc_ws_order_position_cycle.rs"
+
+[[example]]
+name = "cancel_active_orders"
+path = "examples/cancel_active_orders.rs"
+
+[[example]]
+name = "cancel_all_orders"
+path = "examples/cancel_all_orders.rs"
+
+[[example]]
+name = "check_api_key"
+path = "examples/check_api_key.rs"
+
+[[example]]
+name = "close_position"
+path = "examples/close_position.rs"
+
+[[example]]
+name = "create_market_buy"
+path = "examples/create_market_buy.rs"
+
+[[example]]
+name = "create_market_order"
+path = "examples/create_market_order.rs"
+
+[[example]]
+name = "create_market_sell"
+path = "examples/create_market_sell.rs"
+
+[[example]]
+name = "create_market_with_slippage"
+path = "examples/create_market_with_slippage.rs"
+
+[[example]]
+name = "create_modify_cancel_flow"
+path = "examples/create_modify_cancel_flow.rs"
 
 [[example]]
 name = "create_sl_tp"
 path = "examples/create_sl_tp.rs"
 
 [[example]]
-name = "transfer_update_leverage"
-path = "examples/transfer_update_leverage.rs"
+name = "create_sub_account"
+path = "examples/create_sub_account.rs"
 
 [[example]]
-name = "send_tx_batch"
-path = "examples/send_tx_batch.rs"
-
-# Spot trading examples
-[[example]]
-name = "spot_buy"
-path = "examples/spot/buy.rs"
+name = "grouped_order_sl_tp"
+path = "examples/grouped_order_sl_tp.rs"
 
 [[example]]
-name = "spot_sell"
-path = "examples/spot/sell.rs"
+name = "live_change_tier_roundtrip"
+path = "examples/live_change_tier_roundtrip.rs"
 
 [[example]]
-name = "spot_limit_order"
-path = "examples/spot/limit_order.rs"
+name = "live_endpoint_matrix"
+path = "examples/live_endpoint_matrix.rs"
 
 [[example]]
-name = "spot_cancel"
-path = "examples/spot/cancel.rs"
+name = "live_margin_and_subaccount_transfers"
+path = "examples/live_margin_and_subaccount_transfers.rs"
 
-# Read-only examples
+[[example]]
+name = "live_withdraw_usdc"
+path = "examples/live_withdraw_usdc.rs"
+
+[[example]]
+name = "modify_order"
+path = "examples/modify_order.rs"
+
+[[example]]
+name = "mutating_wiring_matrix"
+path = "examples/mutating_wiring_matrix.rs"
+
 [[example]]
 name = "read_only_check_api_key"
 path = "examples/read-only/check_api_key.rs"
+
+[[example]]
+name = "read_only_generate_token"
+path = "examples/read-only/generate_token.rs"
 
 [[example]]
 name = "read_only_get_nonce"
 path = "examples/read-only/get_nonce.rs"
 
 [[example]]
-name = "read_only_generate_token"
-path = "examples/read-only/generate_token.rs"
+name = "recent_account_txs_probe"
+path = "examples/recent_account_txs_probe.rs"
 
-# WebSocket example
+# Permanent read-only probe: header vs `auth` query transport on five paths.
 [[example]]
-name = "websocket_stream"
-path = "examples/websocket_stream.rs"
+name = "auth_transport_probe"
+path = "examples/auth_transport_probe.rs"
 
 [[example]]
-name = "benchmark_1h_tps"
-path = "examples/benchmark_1h_tps.rs"
+name = "send_tx_batch"
+path = "examples/send_tx_batch.rs"
+
+[[example]]
+name = "setup_api_key"
+path = "examples/setup_api_key.rs"
+
+[[example]]
+name = "spot_buy"
+path = "examples/spot/buy.rs"
+
+[[example]]
+name = "spot_cancel"
+path = "examples/spot/cancel.rs"
+
+[[example]]
+name = "spot_limit_order"
+path = "examples/spot/limit_order.rs"
+
+[[example]]
+name = "spot_sell"
+path = "examples/spot/sell.rs"
+
+[[example]]
+name = "transfer_update_leverage"
+path = "examples/transfer_update_leverage.rs"
+
+[[example]]
+name = "update_leverage_cross_20x"
+path = "examples/update_leverage_cross_20x.rs"
+
+[[example]]
+name = "update_leverage_isolated_50x"
+path = "examples/update_leverage_isolated_50x.rs"

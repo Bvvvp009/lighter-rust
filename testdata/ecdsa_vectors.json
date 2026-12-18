@@ -1,0 +1,99 @@
+{
+  "auth_token": [
+    {
+      "message": "0:0:0",
+      "message_len": 5,
+      "eip191_prefix": "\u0019Ethereum Signed Message:\n5",
+      "digest_hex": "9a104e01a5c6ccd11eadbf6293ae01aadffe2e2827dfcfe464ae07095b91f9e9",
+      "sig64_hex": "c12bba79369c1036d25036de9ece50f5fdac79f13772b0e37532c380988c5470236ff38ce75b1cf97be9c1bc708e8682fa5458b07c8cefe1a393ac89dd6a1918",
+      "token": "0:0:0:c12bba79369c1036d25036de9ece50f5fdac79f13772b0e37532c380988c5470236ff38ce75b1cf97be9c1bc708e8682fa5458b07c8cefe1a393ac89dd6a1918"
+    },
+    {
+      "message": "1234:12:3",
+      "message_len": 9,
+      "eip191_prefix": "\u0019Ethereum Signed Message:\n9",
+      "digest_hex": "ac4c7c0fc551e1872e6e78445aac36d8a968f1ef76dbb8c94334c754348a194c",
+      "sig64_hex": "518e92be48615cc7800eec1112b2c14b1d43a63d5d4e5b90864ebcb2905c705b0a795dcc3fee1aa95aeb423b0881754f44505f8eaf34492c83cd716d755e3c9e",
+      "token": "1234:12:3:518e92be48615cc7800eec1112b2c14b1d43a63d5d4e5b90864ebcb2905c705b0a795dcc3fee1aa95aeb423b0881754f44505f8eaf34492c83cd716d755e3c9e"
+    },
+    {
+      "message": "9999999999:123456:15",
+      "message_len": 20,
+      "eip191_prefix": "\u0019Ethereum Signed Message:\n20",
+      "digest_hex": "c8abbbfab246bd740e370bb6e450c3425c123d53917bf68822c1d1f5f11c76bd",
+      "sig64_hex": "6e8b1e52c4902bb764d2a1bcf2e7cbe2ee7fdda93c2f79928cf8ef0d570b7b316dffffdcb4e31913f08682577d98150d44e732ce22ceea0a49f1674ebd7ec8df",
+      "token": "9999999999:123456:15:6e8b1e52c4902bb764d2a1bcf2e7cbe2ee7fdda93c2f79928cf8ef0d570b7b316dffffdcb4e31913f08682577d98150d44e732ce22ceea0a49f1674ebd7ec8df"
+    }
+  ],
+  "key": {
+    "priv_hex": "4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318",
+    "pub_compressed_hex": "024e3b81af9c2234cad09d679ce6035ed1392347ce64ce405f5dcd36228a25de6e",
+    "pub_compressed_len": 33
+  },
+  "l2_signing": [
+    {
+      "label": "all_zero",
+      "msg_hash_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "digest_hex": "22629c5c047e2cd100bddf2e71b1dd7e3518576ffbe9bf82651f9f4a9fe46834",
+      "sig64_hex": "cb6291f67f25127fc0297101106ede5e286e9aefd24bde70285039ab6c7a69d5702fc52aec8733db157e3f65144f28587f7efbb8f573855ebe9d42c71a963a7f"
+    },
+    {
+      "label": "all_ff",
+      "msg_hash_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "digest_hex": "093e14d948a568c954be73c767fc861b35ffa01b45c6562ec3bb9929d5529f84",
+      "sig64_hex": "95f77f4b2ae0130428cb6da3c3be81244558cc9601fb673970f10425a04de3c510fd1427be5e122158305011d09c56b34c3e8e3f68035cca8504c58d3d495ab0"
+    },
+    {
+      "label": "seq_0123456789abcdef",
+      "msg_hash_hex": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "digest_hex": "03f7b5d6046b1bd3fa122f58cd38d478edda669fe105ecf43d9ea6b489aec832",
+      "sig64_hex": "4c9f6f4861be74fd61d68dfab65aa8eaf58768caeda0147bdd7107c70ddba5592cb71dde6c48983d90e64b9b231f434080da61e31320f14f292236d968b711b7"
+    },
+    {
+      "label": "deadbeef_x5",
+      "msg_hash_hex": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+      "digest_hex": "39ea51ef410572d9d46d13a043537e4f002d44fbfc1c08a6ae43beb1b5705f7e",
+      "sig64_hex": "d575f1b15782183e9f2594d5e0832f88c627be2a3cbe6d1dba5bf86d65fe95c71fd8eee5e95fa874a3192dc96e77f6cc11948995bc2c2fccac6a7d843a971606"
+    },
+    {
+      "label": "canonical_limbs",
+      "msg_hash_hex": "7766554433221100ffeeddccbbaa9988bebafecaefbeadde78695a4b3c2d1e0fffffffff00000000",
+      "digest_hex": "808e9d7d7ccbbf51c618519a92d7aa0656a846fe2a549dbb080e6d9106508331",
+      "sig64_hex": "75e9c3b8b6290bd9a8088456434fb3f8eb5ffcd617fcd0bc88f4760ce47e24fa4ffbecf8697fec5cd128ead139e23743e359b5d6ce0af4633da5609d45014371"
+    }
+  ],
+  "meta": {
+    "commit": "dec40624c3af1e15d527c2ba6436f6df8968514a",
+    "ecdsa_sig_len": 64,
+    "eip191_prefix_l2": "\u0019Ethereum Signed Message:\n40",
+    "go_repo": "https://github.com/elliottech/lighter-go",
+    "key_type_ecdsa": 1,
+    "l2_chain_id": 300,
+    "pr": 107,
+    "pubkey_json_shape": "JSON number array (Go [33]byte), NOT base64",
+    "sig_encoding": "64-byte r||s, 32-byte big-endian each, recovery id (v) trimmed",
+    "token_hex_case": "lowercase hex, no 0x prefix"
+  },
+  "tx54_json": {
+    "account_index": 123456,
+    "api_key_index": 3,
+    "chain_id": 300,
+    "chain_id_mainnet_304": {
+      "chain_id": 304,
+      "msg_hash_hex": "f93952ccb169555fe1114f04a335e5aca3ccbe2df2c6c198518f0afc327f59a52f49e61a5cae163f",
+      "sig64_hex": "f5f58bb29dbb257d4312c1ed20cf664f7003743e88c57094c0143e1fcd2089350e8225817d236216dc7ac5546f077eb30a19b6d23de69d41fac69f6693c0b703"
+    },
+    "digest_hex": "73c00389359bb60ea1883ce09ad46367534a43935d5a148d8b3e0acaf8e5fba9",
+    "expired_at": 1750000000000,
+    "l1_sig_empty": "",
+    "l1_signature_body": "Register Lighter Account\n\npubkey: 0x024e3b81af9c2234cad09d679ce6035ed1392347ce64ce405f5dcd36228a25de6e\nnonce: 0x000000000000002a\naccount index: 0x000000000001e240\napi key index: 0x0000000000000003\nexpired at: 0x000001977420dc00\nchainId: 0x000000000000012c",
+    "msg_hash_hex": "10962e2d845fc561a9b46cddf5e69a42a6abec2eb50e88469bf19ce635570367e4e746334cda0aff",
+    "nonce": 42,
+    "pub_compressed_hex": "024e3b81af9c2234cad09d679ce6035ed1392347ce64ce405f5dcd36228a25de6e",
+    "pubkey_json_numbers": "Ak47ga+cIjTK0J1nnOYDXtE5I0fOZM5AX13NNiKKJd5u",
+    "sig64_hex": "2ac47a6d7c02db2e11a25ee38ab1cdaeddc3c9e009f2cbb37eb9e24652abea1540588b6a3119e789471dec868fa4fccc45b228f3f5abbaeccc624737d33af323",
+    "tx_info_json": "{\"AccountIndex\":123456,\"ApiKeyIndex\":3,\"PubKey\":[2,78,59,129,175,156,34,52,202,208,157,103,156,230,3,94,209,57,35,71,206,100,206,64,95,93,205,54,34,138,37,222,110],\"L1Sig\":\"\",\"ExpiredAt\":1750000000000,\"Nonce\":42,\"Sig\":\"KsR6bXwC2y4Rol7jirHNrt3DyeAJ8suzfrniRlKr6hVAWItqMRnniUcd7IaPpPzMRbIo8/WruuzMYkc30zrzIw==\",\"L2TxAttributes\":null}",
+    "tx_info_json_with_l1sig": "{\"AccountIndex\":123456,\"ApiKeyIndex\":3,\"PubKey\":[2,78,59,129,175,156,34,52,202,208,157,103,156,230,3,94,209,57,35,71,206,100,206,64,95,93,205,54,34,138,37,222,110],\"L1Sig\":\"0x111111111111111111111111111111111111111111111111111111111111111122222222222222222222222222222222222222222222222222222222222222221b\",\"ExpiredAt\":1750000000000,\"Nonce\":42,\"Sig\":\"KsR6bXwC2y4Rol7jirHNrt3DyeAJ8suzfrniRlKr6hVAWItqMRnniUcd7IaPpPzMRbIo8/WruuzMYkc30zrzIw==\",\"L2TxAttributes\":null}",
+    "tx_type": 54
+  }
+}

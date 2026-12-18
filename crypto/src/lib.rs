@@ -65,11 +65,13 @@ pub use scalar_field::ScalarField;
 pub use poseidon_hash::{Fp5Element, Goldilocks};
 
 // Re-export Schnorr functions
+#[allow(deprecated)]
 pub use batch_verify::batch_verify;
+pub use batch_verify::verify_all;
 pub use keypair::KeyPair;
 pub use schnorr::{
-    sign, sign_hashed_message, sign_with_nonce, validate_public_key, verify_signature, AffinePoint,
-    Point,
+    sign, sign_hashed_message, sign_with_nonce, validate_public_key, verify_signature,
+    warmup_fixed_base, AffinePoint, Point,
 };
 pub use signature::Signature;
 // WeierstrassPoint will be added when needed - for now using Point::mul_add2 for verification

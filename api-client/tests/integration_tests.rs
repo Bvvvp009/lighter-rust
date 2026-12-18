@@ -32,9 +32,19 @@ mod tests {
             .parse()
             .expect("API_KEY_INDEX must be u8");
         let private_key = std::env::var("API_PRIVATE_KEY").expect("API_PRIVATE_KEY must be set");
+        let chain_id: u32 = std::env::var("LIGHTER_CHAIN_ID")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(api_client::tx::constants::CHAIN_ID_TESTNET);
 
-        let c = LighterClient::new(base_url, &private_key, account_index, api_key_index)
-            .expect("Failed to build LighterClient");
+        let c = LighterClient::new(
+            base_url,
+            &private_key,
+            account_index,
+            api_key_index,
+            chain_id,
+        )
+        .expect("Failed to build LighterClient");
         (c, account_index)
     }
 
@@ -225,7 +235,7 @@ mod tests {
     async fn test_get_account_transactions() {
         let (c, idx) = client();
         let page = c
-            .get_account_transactions(idx, Some(5), None)
+            .get_account_transactions(idx, 5, None, None, None)
             .await
             .expect("get_account_transactions failed");
         let _ = page.items.len();
@@ -262,8 +272,14 @@ mod tests {
         // Use a dummy key with the expected 40-byte / 80-hex-char length.
         let dummy_key =
             "00000000000000000000000000000000000000000000000000000000000000000000000000000001";
-        let c = LighterClient::new(base_url, dummy_key, 1, 0)
-            .expect("Failed to build client with dummy key");
+        let c = LighterClient::new(
+            base_url,
+            dummy_key,
+            1,
+            0,
+            api_client::tx::constants::CHAIN_ID_TESTNET,
+        )
+        .expect("Failed to build client with dummy key");
         let token = c.create_auth_token(3600).expect("create_auth_token failed");
         assert!(!token.is_empty());
     }

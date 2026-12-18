@@ -1,163 +1,81 @@
-use api_client::{LighterClient, WebSocketClient};
-use std::env;
-use tokio::time::{sleep, Duration};
+//! Subscribe to a market order-book stream over WebSocket.
+//!
+//! READ-ONLY (only reads market data). Prints order-book updates for ~15s.
+//!
+//! ```bash
+//! cargo run -p api-client --example websocket_stream
+//! ```
+
+use api_client::websocket::WsMessage;
+use api_client::WebSocketClient;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("{}", "=".repeat(80));
-    println!(">> WEBSOCKET ORDER BOOK STREAMING");
-    println!("{}", "=".repeat(80));
-    println!();
-
     dotenv::dotenv().ok();
 
-    let base_url = env::var("BASE_URL")?;
-    let auth_required = env::var("WEBSOCKET_AUTH")
+    let base_url = std::env::var("BASE_URL")?;
+    let market_index: u32 = std::env::var("ORDER_BOOK_INDEX")
         .ok()
-        .map(|value| value != "0" && !value.eq_ignore_ascii_case("false"))
-        .unwrap_or(true);
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
 
-    println!("Configuration:");
-    println!("  Base URL: {}", base_url);
-    println!("  Auth Required: {}", auth_required);
-    println!();
+    // Market order books are public; do not send an unnecessary account auth frame.
+    let ws_url = ws_url_from_rest(&base_url);
+    let ws = WebSocketClient::new(ws_url, None);
 
-    let auth_token = if auth_required {
-        let account_index: i64 = env::var("ACCOUNT_INDEX")?.parse()?;
-        let api_key_index: u8 = env::var("API_KEY_INDEX")?.parse()?;
-        let api_key = env::var("API_PRIVATE_KEY")?;
-        println!("  Account Index: {}", account_index);
-        println!("  API Key Index: {}", api_key_index);
-        println!();
-
-        let client = LighterClient::new(base_url.clone(), &api_key, account_index, api_key_index)?;
-
-        println!("Generating WebSocket authentication token...");
-        let token = client.create_auth_token(3600)?;
-        println!("Token generated successfully!");
-        println!();
-        Some(token)
-    } else {
-        println!("Skipping auth token generation; using the public order book stream only.");
-        println!();
-        None
-    };
-
-    let ws_url = base_url
-        .replace("http://", "ws://")
-        .replace("https://", "wss://")
-        + "/stream";
-    println!("Connecting to WebSocket: {}", ws_url);
-    println!();
-
-    let ws_client = WebSocketClient::new(ws_url, auth_token);
-
-    match ws_client.connect().await {
-        Ok(mut rx) => {
-            println!("Connected to WebSocket!");
-            println!();
-
-            println!("Subscribing to order book 0...");
-            ws_client.subscribe_order_book(0).await?;
-
-            if auth_required {
-                let account_index: i64 = env::var("ACCOUNT_INDEX")?.parse()?;
-                println!("Subscribing to account_all {}...", account_index);
-                ws_client.subscribe_account_all(account_index).await?;
-
-                println!("Subscribing to account_all_orders {}...", account_index);
-                ws_client.subscribe_account_all_orders(account_index).await?;
-
-                println!("Subscribing to account_all_assets {}...", account_index);
-                ws_client.subscribe_account_all_assets(account_index).await?;
+    let mut rx = ws.connect().await?;
+    // `connect()` starts the socket task; wait for its connected frame before subscribing,
+    // otherwise the subscription can race ahead of command-channel initialization.
+    tokio::time::timeout(tokio::time::Duration::from_secs(10), async {
+        loop {
+            match rx.recv().await {
+                Some(WsMessage::Connected(_)) => return Ok::<(), Box<dyn std::error::Error>>(()),
+                Some(WsMessage::Error(error)) => return Err(error.into()),
+                Some(_) => continue,
+                None => return Err("WebSocket stream ended before connecting".into()),
             }
-            println!();
-
-            println!("Listening for messages (30 seconds timeout)...");
-
-            let start = std::time::Instant::now();
-            let timeout = Duration::from_secs(30);
-
-            loop {
-                tokio::select! {
-                    msg = rx.recv() => {
-                        match msg {
-                            Some(msg) => {
-                                println!("Received message:");
-                                match msg {
-                                            api_client::websocket::WsMessage::Connected(data) => {
-                                                println!("  Type: Connected");
-                                                println!("  Session ID: {:?}", data.session_id);
-                                            }
-                                            api_client::websocket::WsMessage::OrderBook(data) => {
-                                                println!("  Type: Order Book");
-                                                println!("  Market ID: {}", data.market_id);
-                                        println!("  Data: {}", serde_json::to_string_pretty(&data)?);
-                                    }
-                                            api_client::websocket::WsMessage::Account(data) => {
-                                                println!("  Type: Account");
-                                                println!("  Account ID: {}", data.account_id);
-                                        println!("  Data: {}", serde_json::to_string_pretty(&data)?);
-                                    }
-                                            api_client::websocket::WsMessage::AccountAssets(data) => {
-                                                println!("  Type: Account Assets");
-                                                println!("  Account ID: {}", data.account_id);
-                                        println!("  Data: {}", serde_json::to_string_pretty(&data)?);
-                                    }
-                                            api_client::websocket::WsMessage::AccountAllOrders(data) => {
-                                                println!("  Type: Account All Orders");
-                                                println!("  Account ID: {}", data.account);
-                                                let total_orders = data.orders.values().map(|orders| orders.len()).sum::<usize>();
-                                                println!("  Order Groups: {}", data.orders.len());
-                                                println!("  Total Orders: {}", total_orders);
-                                            }
-                                            api_client::websocket::WsMessage::Ping => {
-                                                println!("  Type: Ping");
-                                            }
-                                    api_client::websocket::WsMessage::Error(err) => {
-                                        println!("  Type: Error");
-                                        println!("  Message: {}", err);
-                                    }
-                                        api_client::websocket::WsMessage::Unknown(data) => {
-                                            println!("  Type: Unknown");
-                                            println!("  Data: {}", serde_json::to_string_pretty(&data)?);
-                                        }
-                                    }
-                                println!();
-                            }
-                            None => {
-                                println!("Channel closed");
-                                break;
-                            }
-                        }
-                    }
-                    _ = sleep(Duration::from_millis(100)), if start.elapsed() > timeout => {
-                        println!("Timeout reached (30 seconds)");
-                        break;
-                    }
-                }
-            }
-
-            println!();
-            println!("Unsubscribing from channels...");
-            ws_client.unsubscribe("order_book/0").await?;
-            if auth_required {
-                let account_index: i64 = env::var("ACCOUNT_INDEX")?.parse()?;
-                ws_client.unsubscribe(&format!("account_all/{}", account_index)).await?;
-                ws_client.unsubscribe(&format!("account_all_orders/{}", account_index)).await?;
-                ws_client.unsubscribe(&format!("account_all_assets/{}", account_index)).await?;
-            }
-
-            println!();
-            println!("Example completed successfully!");
         }
-        Err(e) => {
-            println!("Failed to connect to WebSocket: {}", e);
-            println!();
-            println!("Note: WebSocket functionality requires compatible server implementation");
-            println!("This example demonstrates the client interface pattern");
+    })
+    .await??;
+    ws.subscribe_order_book(market_index).await?;
+
+    // Drain updates for 15 seconds. Treat protocol errors and an empty stream as failures;
+    // otherwise a server-side subscription rejection would look like a successful smoke test.
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(15);
+    let mut updates = 0usize;
+    loop {
+        match tokio::time::timeout_at(deadline, rx.recv()).await {
+            Ok(Some(WsMessage::OrderBook(u))) => {
+                updates += 1;
+                println!(
+                    "order_book update: market={} asks={} bids={}",
+                    u.market_id,
+                    u.order_book.asks.len(),
+                    u.order_book.bids.len()
+                );
+            }
+            Ok(Some(WsMessage::Error(error))) => return Err(error.into()),
+            Ok(Some(WsMessage::Unknown(value))) if value.get("error").is_some() => {
+                return Err(format!("WebSocket server rejected subscription: {value}").into());
+            }
+            Ok(Some(other)) => println!("ws: {other:?}"),
+            Ok(None) => break,
+            Err(_) => break, // 15s elapsed
         }
     }
-
+    if updates == 0 {
+        return Err(format!("no order-book updates received for market {market_index}").into());
+    }
     Ok(())
+}
+
+fn ws_url_from_rest(rest: &str) -> String {
+    let base = rest.trim_end_matches('/');
+    if let Some(host) = base.strip_prefix("https://") {
+        return format!("wss://{host}/stream");
+    }
+    if let Some(host) = base.strip_prefix("http://") {
+        return format!("ws://{host}/stream");
+    }
+    format!("wss://{base}/stream")
 }

@@ -267,12 +267,18 @@ impl Goldilocks {
         self.try_inverse().unwrap_or_else(Goldilocks::zero)
     }
 
-    /// Creates a field element from a canonical u64 value.
+    /// Creates a field element from a **canonical** u64 value (`val < MODULUS`).
     ///
-    /// The input value is unconditionally reduced modulo MODULUS, so values
-    /// in the range `[MODULUS, u64::MAX]` are accepted and normalised.
-    /// In debug builds an assertion fires for non-canonical inputs so callers
-    /// can catch unintended use early.
+    /// The reduction is branchless and works for any `u64`, but the name and the
+    /// debug assert express the intended contract: the caller promises the input
+    /// is already in `[0, MODULUS)`.  In debug builds a value `>= MODULUS` trips
+    /// `debug_assert!` to surface accidental misuse early (the assertion is
+    /// absent in release builds, so out-of-range values are still reduced
+    /// correctly rather than wrapping).
+    ///
+    /// If your input may legitimately exceed `MODULUS` (e.g. untrusted bytes or
+    /// intermediate arithmetic results), use [`Goldilocks::from_noncanonical_u64`]
+    /// instead — it performs the same reduction without the assertion.
     ///
     /// # Example
     ///
@@ -280,8 +286,10 @@ impl Goldilocks {
     /// use poseidon_hash::Goldilocks;
     ///
     /// let a = Goldilocks::from_canonical_u64(42);
-    /// // Values above MODULUS are silently reduced.
-    /// let b = Goldilocks::from_canonical_u64(Goldilocks::MODULUS + 1);
+    /// assert_eq!(a.to_canonical_u64(), 42);
+    ///
+    /// // For values that may exceed MODULUS, use from_noncanonical_u64:
+    /// let b = Goldilocks::from_noncanonical_u64(Goldilocks::MODULUS + 1);
     /// assert_eq!(b.to_canonical_u64(), 1);
     /// ```
     pub fn from_canonical_u64(val: u64) -> Goldilocks {
@@ -306,22 +314,80 @@ impl Goldilocks {
         Goldilocks(val ^ (mask & (val ^ reduced)))
     }
 
-    /// Creates a field element from an i64 value.
+    /// Creates a field element from an `i64` via a **raw two's-complement cast**.
     ///
-    /// Negative values are handled using two's complement representation.
-    /// The field operations will automatically reduce the value modulo MODULUS.
+    /// This stores `val as u64` (i.e. the two's-complement bit pattern of a
+    /// negative `val` becomes a large `u64` close to `2^64`) and lets the field
+    /// arithmetic reduce it modulo `MODULUS` lazily.  This is **deliberate**:
+    /// it matches the Go reference signer exactly, where
+    /// `g.GoldilocksField(int64Value)` performs the same `int64 → uint64` cast.
+    /// Keeping the cast byte-identical is what keeps Lighter signatures
+    /// compatible across the Go, Python and Rust SDKs.
+    ///
+    /// # Important
+    ///
+    /// This is **not** the field element `val mod p`.  For example
+    /// `from_i64(-10)` stores `2^64 − 10`, which reduces to `2^32 − 11 mod p`,
+    /// **not** `p − 10`.  This is fine for Lighter because every signing field
+    /// that flows through `from_i64` (`nonce`, `expired_at`, `account_index`,
+    /// `base_amount`, …) is non-negative in valid transactions, and for those
+    /// the raw cast equals the canonical value.  If you need the true modular
+    /// representative of a possibly-negative integer, use
+    /// [`Goldilocks::from_signed_i64`].
     ///
     /// # Example
     ///
     /// ```rust
     /// use poseidon_hash::Goldilocks;
     ///
-    /// let a = Goldilocks::from_i64(-10);
+    /// // Non-negative values behave like from_canonical_u64.
+    /// let a = Goldilocks::from_i64(42);
+    /// assert_eq!(a.to_canonical_u64(), 42);
+    ///
+    /// // Negative values use the raw two's-complement cast (Go-compatible),
+    /// // NOT the field element -10. Use from_signed_i64 for that.
+    /// let b = Goldilocks::from_i64(-10);
+    /// assert_ne!(b.to_canonical_u64(), (Goldilocks::MODULUS - 10) as u64);
     /// ```
     pub fn from_i64(val: i64) -> Goldilocks {
-        // Direct cast - two's complement representation is valid in the field
-        // Field operations will reduce modulo MODULUS automatically
+        // Raw two's-complement cast — matches Go's GoldilocksField(int64).
+        // See the doc comment above for why this is intentional.
         Goldilocks(val as u64)
+    }
+
+    /// Creates the field element that is the true modular representative of a
+    /// possibly-negative `i64` value, i.e. `val mod MODULUS`.
+    ///
+    /// Unlike [`Goldilocks::from_i64`] (which performs a raw Go-compatible
+    /// cast), this returns `0` for `0`, `val` for positive `val`, and
+    /// `MODULUS - |val|` for negative `val`.  Use this when you genuinely need
+    /// the field element `val mod p` rather than the raw bit pattern; do **not**
+    /// use it for Lighter transaction signing, where the server expects the raw
+    /// cast that [`Goldilocks::from_i64`] produces.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use poseidon_hash::Goldilocks;
+    ///
+    /// let a = Goldilocks::from_signed_i64(-10);
+    /// // -10 mod p == p - 10
+    /// assert_eq!(a.to_canonical_u64(), Goldilocks::MODULUS - 10);
+    /// // (-(-10)) mod p == 10
+    /// let b = Goldilocks::from_signed_i64(-10);
+    /// assert_eq!(b.neg().to_canonical_u64(), 10);
+    /// ```
+    pub fn from_signed_i64(val: i64) -> Goldilocks {
+        match val {
+            0 => Goldilocks::zero(),
+            v if v > 0 => Goldilocks::from_canonical_u64(v as u64),
+            v => {
+                // v < 0: representative is MODULUS - |v|
+                let abs = (v as i128).unsigned_abs(); // |v|, up to 2^63
+                                                      // MODULUS - abs, abs <= 2^63 < MODULUS so no underflow
+                Goldilocks::from_noncanonical_u64((Self::MODULUS as u128 - abs) as u64)
+            }
+        }
     }
 
     /// Computes the square root of this field element using Tonelli-Shanks algorithm.
